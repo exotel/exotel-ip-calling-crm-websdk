@@ -3,6 +3,7 @@ import { ExotelWebClient } from "@exotel-npm-dev/webrtc-client-sdk";
 import { User } from "./User";
 import { icoreBaseURL } from "./Constants";
 import { SIPAccountInfo } from "./SipAccountInfo";
+import { guardDependencyLogging, logDebug, logError } from "./log";
 
 interface MakeCallCallback {
   (status: "success" | "failed", data: any): void;
@@ -99,6 +100,7 @@ export default class ExotelWebPhoneSDK {
       this._softPhoneSessionCallback = sessionCallback;
     }
 
+    guardDependencyLogging();
     this.#exWebClient = new ExotelWebClient();
     this.#exWebClient.initWebrtc(
       sipInfo,
@@ -110,7 +112,7 @@ export default class ExotelWebPhoneSDK {
     if (autoConnectVOIP) {
       this.RegisterDevice();
     }
-    console.info("[crm-websdk] Initialize webphone");
+    logDebug("webphone initialized");
     return this;
   }
 
@@ -214,7 +216,7 @@ export default class ExotelWebPhoneSDK {
     error?: any,
     eventData?: any
   ) => {
-    console.info("[crm-websdk] SessionCallback", state, "for number...", sipInfo);
+    logDebug(`session event: ${state}`);
     if (this._softPhoneSessionCallback) {
       this._softPhoneSessionCallback(state, sipInfo, error, eventData);
     }
@@ -255,15 +257,14 @@ export default class ExotelWebPhoneSDK {
         }
       );
       if (!response.ok) {
-        const errorText = await response.text();
-        console.error("[crm-websdk] error making call:", response.statusText, errorText);
+        logError(`MakeCall failed: HTTP ${response.status}`);
         throw new Error(response.statusText);
       }
       const data = await response.json();
-      console.info("[crm-websdk] successfully placed call:", data);
+      logDebug("MakeCall: call placed");
       callback("success", data);
     } catch (error) {
-      console.error("[crm-websdk] Error:", error);
+      logError("MakeCall request failed");
       callback("failed", error);
     }
   };
@@ -287,12 +288,10 @@ export default class ExotelWebPhoneSDK {
   SendDTMF = (digit: string) => {
     const regex = /^[0-9*#]$/g;
     if (!digit.match(regex)) {
-      return console.error(`[crm-websdk] Invalid dtmf input: ${digit}`);
+      return logError("SendDTMF: invalid dtmf input");
     }
     if (!this.#call) {
-      return console.error(
-        `[crm-websdk] Cannot send dtmf input when there is no call in-progress`
-      );
+      return logError("SendDTMF: no call in progress");
     }
     this.#call.sendDTMF(digit);
   };
@@ -309,7 +308,7 @@ export default class ExotelWebPhoneSDK {
   ) => {
     if (!this.#exWebClient || typeof this.#exWebClient.changeAudioInputDevice !== "function") {
       const msg = "ChangeAudioInputDevice unavailable";
-      console.error(`[crm-websdk] ${msg}`);
+      logError(msg);
       if (onError) onError(msg);
       return;
     }
@@ -327,7 +326,7 @@ export default class ExotelWebPhoneSDK {
   ) => {
     if (!this.#exWebClient || typeof this.#exWebClient.changeAudioOutputDevice !== "function") {
       const msg = "ChangeAudioOutputDevice unavailable";
-      console.error(`[crm-websdk] ${msg}`);
+      logError(msg);
       if (onError) onError(msg);
       return;
     }

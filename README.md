@@ -174,6 +174,16 @@ You must pass call events handler, registeration event handler (optional) and se
    8. **ToggleMute** Toggle state mute/un-mute state of a call. This state needs to be maintained by the client
 
 
+## 6. Logging
+
+The SDK never writes SIP credentials, access tokens, phone numbers or call payloads to the browser console. Errors print as short fixed text. Debug lines (event and state names only) are off by default:
+
+```js
+ExotelCRMWebSDK.setDebugLogging(true); // npm users can also import { setDebugLogging }
+```
+
+The SDK turns off the console output of `@exotel-npm-dev/webrtc-client-sdk`, which prints the SIP account with its password. That client's log lines still go to `LogManager` (`getLogs()`, `downloadLogs()`), with credentials and digit runs longer than 6 redacted.
+
 ## License
 
 This project is licensed under the Apache-2.0 License. See the [LICENSE](https://apache.org/licenses/LICENSE-2.0) file for details.

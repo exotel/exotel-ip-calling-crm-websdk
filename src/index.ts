@@ -6,5 +6,6 @@ export * from "./SipAccountInfo";
 export * from "./User";
 export * from "./diagnostics";
 export { LogManager } from "./logging";
+export { setDebugLogging } from "./log";
 
 

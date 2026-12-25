@@ -29,3 +29,6 @@ jobs:
 
       - name: Build (tsc + webpack bundle)
         run: npm run build:all
+
+      - name: Test
+        run: npm test
