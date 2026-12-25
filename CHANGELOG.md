@@ -1,6 +1,26 @@
 # Changelog
 
 
+## 2.0.1
+
+
+Security fix. 2.0.0 printed SIP credentials and customer data to the browser console. Upgrade from 2.0.0 needs no code change.
+
+
+### Fixes
+
+
+Initialize() no longer prints the SIP account (username, password, domain). Reading the SIP secret no longer prints its ciphertext. Session events no longer print the SIP account. MakeCall no longer prints the outbound call response or the server error body. SendDTMF no longer echoes invalid input. Initialize no longer prints the settings error, which could carry the user id and server text; the error is still thrown to the caller.
+All SDK lines now go through one logger. Errors print as fixed text. Debug lines name events and states only, are off by default, and are turned on with ExotelCRMWebSDK.setDebugLogging(true) or the setDebugLogging export. Every line is redacted for credentials and digit runs longer than 6, also when debug is on.
+webrtc-client-sdk 3.0.17 prints the SIP account with its password to the console and stores every log line in localStorage through LogManager. When the web phone initializes, the SDK turns that client's console output off and redacts credentials and digit runs longer than 6 from what LogManager stores. LogManager.getLogs() and downloadLogs() still work.
+
+
+### Added
+
+
+npm test runs a check that Initialize, session callbacks and MakeCall write no secret, token, ciphertext or digit run longer than 6 to the console. CI runs it.
+
+
 ## 2.0.0
 
 

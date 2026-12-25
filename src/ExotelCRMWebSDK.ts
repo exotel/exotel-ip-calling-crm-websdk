@@ -2,6 +2,7 @@ import { icoreBaseURL, voipDomainSIP, voipDomain } from "./Constants";
 import { User } from "./User";
 import { SIPAccountInfo } from "./SipAccountInfo";
 import ExotelWebPhoneSDK from "./ExotelWebPhoneSDK";
+import { logDebug, logError, setDebugLogging } from "./log";
 
 /**
  * SIP.js takes the WebSocket port from domain.split(":")[1] and falls back
@@ -29,6 +30,14 @@ export type SipRegisterContext = {
 
 // Fetches account details, user details, and their settings
 export default class ExotelCRMWebSDK {
+  /**
+   * Turn SDK debug lines on or off (off by default). Debug lines name events
+   * and states only; credentials and phone numbers are never logged.
+   */
+  static setDebugLogging(enabled: boolean): void {
+    setDebugLogging(enabled);
+  }
+
   #accessToken: string;
   #agentUserID: string;
   #autoConnectVOIP: boolean;
@@ -41,11 +50,11 @@ export default class ExotelCRMWebSDK {
     sipContext: SipRegisterContext | null = null
   ) {
     if (!accesssToken) {
-      console.error("[crm-websdk] empty access token passed");
+      logError("empty access token passed");
       return;
     }
     if (!agentUserID) {
-      console.error("[crm-websdk] empty agentUserID passed");
+      logError("empty agentUserID passed");
       return;
     }
     this.#accessToken = accesssToken;
@@ -73,16 +82,17 @@ export default class ExotelCRMWebSDK {
     try {
       await this.#loadSettings();
     } catch (error) {
-      console.error("[crm-websdk] Initialization failed ", error);
+      // The caller gets the error; it can carry the user id or server text.
+      logError("Initialization failed");
       throw error;
     }
 
     const sipInfo = this.#getSIPInfo();
-    console.info("[crm-websdk] sipInfo", { sipInfo });
     if (!sipInfo) {
       throw new Error("[crm-websdk] No SIP info available, initialization aborted.");
     }
 
+    logDebug("settings loaded");
     const webPhone = new ExotelWebPhoneSDK(this.#accessToken, this.#userData);
     return webPhone.Initialize(
       sipInfo,
@@ -184,11 +194,11 @@ export default class ExotelCRMWebSDK {
 
   #getSIPInfo(): SIPAccountInfo | void {
     if (!this.#userData) {
-      console.error("[crm-websdk] userData must be configured to get sip info");
+      logError("userData must be configured to get sip info");
       return;
     }
     if (!this.#app) {
-      console.error("[crm-websdk] app must be configured to get sip info");
+      logError("app must be configured to get sip info");
       return;
     }
 

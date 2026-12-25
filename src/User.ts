@@ -1,5 +1,6 @@
 import { publicKey } from "./Constants";
 import CryptoJS from "crypto-js";
+import { logError } from "./log";
 
 interface ConstructorParams {
   AppID: string;
@@ -46,7 +47,6 @@ export class User {
     try {
       // Decrypt sip secret using public key
       const ciphertext = this._EncSipSecret;
-      console.log("_EncSipSecret", { ciphertext });
       const keyBytes = CryptoJS.enc.Hex.parse(publicKey);
 
       const iv = CryptoJS.enc.Hex.parse(ciphertext.substring(0, 32));
@@ -58,8 +58,8 @@ export class User {
         { iv: iv, padding: CryptoJS.pad.NoPadding, mode: CryptoJS.mode.CFB }
       );
       return decrypted.toString(CryptoJS.enc.Utf8);
-    } catch (e) {
-      console.error("[crm-websdk] error decrypting sip secret", e);
+    } catch {
+      logError("could not decrypt SIP secret");
     }
     return "";
   }
