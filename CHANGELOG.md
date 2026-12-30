@@ -1,6 +1,25 @@
 # Changelog
 
 
+## 2.0.2
+
+
+Upgrade from 2.0.1 needs no code change.
+
+
+### Fixes
+
+
+An agent now reconnects after a network drop when the app passes no register callback to Initialize(). The callback is documented as optional, but leaving it out threw inside webrtc-client-sdk before it scheduled its 5 second retry, so the agent stayed offline. 2.0.0 and 2.0.1 are affected.
+An error thrown by an app callback no longer interrupts the SDK. A throwing register callback used to stop the reconnect in the same way. A throwing session callback could keep an incoming call from reaching the app. A throwing MakeCall callback was called a second time with "failed" for a call that had been placed. The error still reaches window.onerror.
+
+
+### Added
+
+
+The SDK's behaviour is written as English statements in tests/e2e/features. npm test runs them against the real bundle, and CI fails a pull request that removes or weakens one.
+
+
 ## 2.0.1
 
 
