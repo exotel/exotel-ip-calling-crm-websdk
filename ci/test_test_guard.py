@@ -5,17 +5,16 @@ import test_guard
 
 class TestFileKind(unittest.TestCase):
     def test_recognizes_guarded_kinds(self):
-        self.assertEqual(test_guard.test_file_kind("internal/sweeper/features/stuck.feature"), "feature")
-        self.assertEqual(test_guard.test_file_kind("internal/sweeper/sweeper_test.go"), "go")
+        self.assertEqual(test_guard.test_file_kind("tests/e2e/features/calls.feature"), "feature")
         self.assertEqual(test_guard.test_file_kind("tests/test_api.py"), "py")
         self.assertEqual(test_guard.test_file_kind("pkg/api_test.py"), "py")
         self.assertEqual(test_guard.test_file_kind("src/app.test.ts"), "js")
         self.assertEqual(test_guard.test_file_kind("src/app.spec.jsx"), "js")
 
     def test_ignores_vendor_and_production_files(self):
-        self.assertIsNone(test_guard.test_file_kind("vendor/foo/bar_test.go"))
+        self.assertIsNone(test_guard.test_file_kind("vendor/foo/bar.test.js"))
         self.assertIsNone(test_guard.test_file_kind("node_modules/x/a.test.js"))
-        self.assertIsNone(test_guard.test_file_kind("internal/sweeper/sweeper.go"))
+        self.assertIsNone(test_guard.test_file_kind("src/log.ts"))
         self.assertIsNone(test_guard.test_file_kind("README.md"))
 
 
@@ -39,17 +38,6 @@ class TestUnifiedDiffGuard(unittest.TestCase):
         issues = test_guard.check_unified_diff("a.feature", "feature", diff)
         self.assertEqual(len(issues), 1)
         self.assertIn("Existing English statement removed or edited", issues[0][1])
-
-    def test_go_removed_func_and_assertion_and_added_skip(self):
-        diff = (
-            "@@ -5,3 +5,2 @@\n"
-            "-func TestOld(t *testing.T) {\n"
-            "-    t.Fatalf(\"boom\")\n"
-            "+func TestNew(t *testing.T) {\n"
-            "+    t.Skip(\"flaky\")\n"
-        )
-        issues = test_guard.check_unified_diff("x_test.go", "go", diff)
-        self.assertEqual(len(issues), 3)
 
     def test_python_removed_assert_and_added_skip(self):
         diff = (
@@ -80,16 +68,52 @@ class TestUnifiedDiffGuard(unittest.TestCase):
         )
         self.assertEqual(test_guard.check_unified_diff("a.feature", "feature", feat_diff, allow_edits=True), [])
 
-        go_diff = (
-            "@@ -5,3 +5,2 @@\n"
-            "-func TestOld(t *testing.T) {\n"
-            '-    t.Fatalf("boom")\n'
-            "+func TestRenamed(t *testing.T) {\n"
-            '+    t.Skip("flaky")\n'
+        js_diff = (
+            "@@ -5,2 +5,2 @@\n"
+            "-test('old name', () => {\n"
+            "-  assert.equal(a, 1);\n"
+            "+test.skip('new name', () => {\n"
+            "+  assert.equal(a, 2);\n"
         )
-        issues = test_guard.check_unified_diff("x_test.go", "go", go_diff, allow_edits=True)
+        issues = test_guard.check_unified_diff("a.test.js", "js", js_diff, allow_edits=True)
         self.assertEqual(len(issues), 1)
-        self.assertIn("Skipping Go test", issues[0][1])
+        self.assertIn("Skipping JS/TS test", issues[0][1])
+
+    def test_js_every_way_to_leave_a_test_out_is_blocked(self):
+        for line in (
+            "test.skip('x', () => {",
+            "describe.skip('x', () => {",
+            "test.todo('x');",
+            "test.only('x', () => {",
+            "  t.skip();",
+            "  t.todo('later');",
+            "test('x', { skip: true }, () => {",
+            "test('x', { skip: 'flaky' }, () => {",
+            "test('x', { timeout: 5, todo: true }, () => {",
+            "test('x', { \"only\": true }, () => {",
+            "test('x', { skip }, () => {",
+            "  skip: true,",
+        ):
+            with self.subTest(line=line):
+                diff = "@@ -0,0 +1 @@\n+" + line + "\n"
+                self.assertEqual(len(test_guard.check_unified_diff("a.test.js", "js", diff)), 1)
+
+    def test_js_ordinary_lines_pass(self):
+        for line in (
+            "test('skips nothing', () => {",
+            "test('x', { skip: false }, () => {",
+            "  assert.equal(list.skipped, 0);",
+            "  // only: the first one",
+        ):
+            with self.subTest(line=line):
+                diff = "@@ -0,0 +1 @@\n+" + line + "\n"
+                self.assertEqual(test_guard.check_unified_diff("a.test.js", "js", diff), [])
+
+    def test_js_removed_node_test_forms_fail(self):
+        for line in ("describe('x', () => {", "  await t.test('x', () => {", "  assert(ok);", "  assert.strict.equal(a, 1);"):
+            with self.subTest(line=line):
+                diff = "@@ -1 +0,0 @@\n-" + line + "\n"
+                self.assertEqual(len(test_guard.check_unified_diff("a.test.js", "js", diff)), 1)
 
     def test_parse_agreed_override_requires_valid_jira_key(self):
         self.assertEqual(

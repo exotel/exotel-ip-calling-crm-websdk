@@ -4,10 +4,10 @@ Standard library only. Called by ci/pr_checks.py on pull requests so every viola
 build and appears as an annotation on the diff.
 
 What this catches on files that already exist on the destination branch (using --no-renames):
-  1. Deleting an existing .feature file or Go/Python/JS/TS test file.
+  1. Deleting an existing .feature file or Python/JS/TS test file.
   2. Removing or editing any existing Feature/Background/Scenario/step line in a .feature file.
-  3. Removing an existing test function, subtest (t.Run), or assertion line in a test file.
-  4. Adding test skips (t.Skip*, pytest.skip, @pytest.mark.skip, @unittest.skip*, .skip() in JS/TS).
+  3. Removing an existing test function or assertion line in a test file.
+  4. Adding test skips (pytest.skip, @pytest.mark.skip, @unittest.skip*; skip, todo and only in JS/TS).
 
 Intentional rule changes or symbol renames:
   Get a second person to reply 'agreed' to the updated statements on the Jira card, then include
@@ -31,18 +31,17 @@ FEATURE_PROTECTED = re.compile(
     r"(?:Given|When|Then|And|But)\s+\S)"
 )
 
-GO_REMOVED_TEST = re.compile(r"^\s*func\s+(?:Test|Benchmark|Fuzz)\w*\s*\(")
-GO_REMOVED_SUBTEST = re.compile(r"\bt\.Run\s*\(")
-GO_REMOVED_ASSERT = re.compile(r"\b(?:t\.(?:Fatal|Fatalf|Error|Errorf|Fail|FailNow)|(?:assert|require)\.\w+)\s*\(")
-GO_ADDED_SKIP = re.compile(r"\bt\.(?:Skip|Skipf|SkipNow)\s*\(")
-
 PY_REMOVED_TEST = re.compile(r"^\s*(?:async\s+)?def\s+test_\w*\s*\(")
 PY_REMOVED_ASSERT = re.compile(r"(?:^\s*assert\b|\bself\.assert\w*\s*\(|\bpytest\.raises\s*\()")
 PY_ADDED_SKIP = re.compile(r"(?:@pytest\.mark\.skip\b|@unittest\.skip(?:If|Unless)?\b|\bpytest\.skip\s*\(|\bself\.skipTest\s*\()")
 
-JS_REMOVED_TEST = re.compile(r"^\s*(?:test|it)\s*\(")
-JS_REMOVED_ASSERT = re.compile(r"\b(?:expect\s*\(|assert\.\w+\s*\()")
-JS_ADDED_SKIP = re.compile(r"\b(?:test|it|describe)\.skip\s*\(")
+JS_REMOVED_TEST = re.compile(r"^\s*(?:await\s+)?(?:\w+\.)?(?:test|it|describe|suite)\s*\(")
+JS_REMOVED_ASSERT = re.compile(r"\b(?:expect|assert(?:\.\w+)*)\s*\(")
+# node:test leaves tests out through a method (test.skip(), t.todo(), test.only()) or an option ({ skip: true }).
+JS_ADDED_SKIP = re.compile(
+    r"\.(?:skip|todo|only)\s*\(|"
+    r"(?:^|[{,])\s*[\"']?(?:skip|todo|only)[\"']?\s*(?:[,}]|:(?!\s*false\b))"
+)
 
 HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
@@ -53,15 +52,13 @@ def is_feature_file(path):
 
 
 def test_file_kind(path):
-    """Return 'feature', 'go', 'py', 'js', or None if not a guarded test file."""
+    """Return 'feature', 'py', 'js', or None if not a guarded test file."""
     p = pathlib.PurePosixPath(path)
     if SKIP_DIRS & set(p.parts):
         return None
     name = p.name
     if p.suffix == ".feature":
         return "feature"
-    if name.endswith("_test.go"):
-        return "go"
     if p.suffix == ".py" and (name.startswith("test_") or name.endswith("_test.py")):
         return "py"
     if any(name.endswith(s) for s in (".test.js", ".test.jsx", ".test.ts", ".test.tsx",
@@ -122,25 +119,6 @@ def check_unified_diff(path, kind, diff_text, allow_edits=False):
                         f"Existing English statement removed or edited: {stripped[:120]}",
                         f"Keep existing scenarios and steps intact. Add new scenarios to describe new behavior. {OVERRIDE_HINT}",
                     ))
-            elif kind == "go":
-                if GO_REMOVED_TEST.search(body):
-                    issues.append((
-                        new_line,
-                        f"Existing Go test function removed or renamed: {stripped[:120]}",
-                        f"Keep existing Test/Benchmark/Fuzz functions intact; add new tests instead of removing old ones. {OVERRIDE_HINT}",
-                    ))
-                elif GO_REMOVED_SUBTEST.search(body):
-                    issues.append((
-                        new_line,
-                        f"Existing Go subtest removed or renamed: {stripped[:120]}",
-                        f"Keep existing t.Run subtests intact; add new subtests instead. {OVERRIDE_HINT}",
-                    ))
-                elif GO_REMOVED_ASSERT.search(body):
-                    issues.append((
-                        new_line,
-                        f"Existing Go test assertion removed or weakened: {stripped[:120]}",
-                        f"Do not remove or weaken assertions in existing tests. {OVERRIDE_HINT}",
-                    ))
             elif kind == "py":
                 if PY_REMOVED_TEST.search(body):
                     issues.append((
@@ -170,13 +148,7 @@ def check_unified_diff(path, kind, diff_text, allow_edits=False):
         elif raw.startswith("+"):
             body = raw[1:]
             stripped = body.strip()
-            if kind == "go" and GO_ADDED_SKIP.search(body):
-                issues.append((
-                    new_line,
-                    f"Skipping Go test weakens coverage: {stripped[:120]}",
-                    "Remove t.Skip* so the test runs in CI.",
-                ))
-            elif kind == "py" and PY_ADDED_SKIP.search(body):
+            if kind == "py" and PY_ADDED_SKIP.search(body):
                 issues.append((
                     new_line,
                     f"Skipping Python test weakens coverage: {stripped[:120]}",
@@ -186,7 +158,7 @@ def check_unified_diff(path, kind, diff_text, allow_edits=False):
                 issues.append((
                     new_line,
                     f"Skipping JS/TS test weakens coverage: {stripped[:120]}",
-                    "Remove .skip() so the test runs in CI.",
+                    "Remove skip / todo / only so every test runs in CI.",
                 ))
             new_line += 1
     return issues

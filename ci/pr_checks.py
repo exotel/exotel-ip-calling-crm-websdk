@@ -1,11 +1,8 @@
 """PR checks. Standard library only, so nothing is downloaded.
 
-On a pull request: fails the build when a file the pull request adds or changes has an
-unresolved merge-conflict marker, or is a .json / .py / .sh file that does not parse.
+Fails the build when a file the pull request adds or changes has an unresolved
+merge-conflict marker, or is a .json / .py / .sh file that does not parse.
 Every failure names the file and the fix, in the job log and as an annotation on the diff.
-
-On a manual run (no pull request): checks every tracked file and reports only, to show
-where the repo stands. It never fails the build.
 """
 import json
 import os
@@ -20,7 +17,6 @@ import test_guard
 SKIP_DIRS = {".git", "node_modules", "__pycache__", "vendor", "third_party"}
 MARKERS = ("<<<<<<< ", ">>>>>>> ")
 problems = []  # each: {"path", "line", "summary", "fix"}
-ON_PR = bool(os.environ.get("PR_NUMBER"))
 
 
 def git(*args):
@@ -28,12 +24,7 @@ def git(*args):
 
 
 def files_to_check():
-    """Files this pull request adds or changes; on a manual run, every tracked file."""
-    if not ON_PR:
-        listed = git("ls-files", "-z")
-        if listed.returncode != 0:
-            sys.exit("could not list tracked files (git ls-files failed): " + listed.stderr.strip())
-        return [name for name in listed.stdout.split("\0") if name]
+    """Files this pull request adds or changes."""
     base = os.environ.get("PR_BASE_BRANCH", "main")
     fetched = git("fetch", "-q", "origin", base)
     diff = git("diff", "--name-only", "--diff-filter=d", "-z", "FETCH_HEAD...HEAD")
@@ -100,15 +91,7 @@ for path in sorted(pathlib.Path(name) for name in files_to_check()):
             line = int(found.group(1)) if found else 1
             add(path, line, f"Shell syntax error: {message}", f"Check with: {shell} -n {path}")
 
-if not ON_PR:
-    print("Manual run (no pull request): every tracked file was checked. This run reports only and never fails.")
-    for problem in problems:
-        print(f" - {problem['path']}:{problem['line']}: {problem['summary']}. {problem['fix']}")
-    print(f"{len(problems)} problem(s) in the repo today." if problems else "No problems in the repo today.")
-    sys.exit(0)
-
-if ON_PR:
-    test_guard.check_pr(add)
+test_guard.check_pr(add)
 annotate()
 
 if problems:

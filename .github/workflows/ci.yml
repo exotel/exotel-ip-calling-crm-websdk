@@ -16,7 +16,6 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
       PR_BASE_BRANCH: ${{ github.base_ref }}
     steps:
       - name: Checkout
@@ -39,7 +38,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -55,9 +53,8 @@ jobs:
 
       - name: Phase 1 - tests from the base branch against the new code
         if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: bash ci/phase1.sh "origin/$BASE_REF"
+        # The checkout is the merge of this pull request into the base branch, so HEAD^1 is the base tip.
+        run: bash ci/phase1.sh HEAD^1
 
       - name: Phase 2 - all tests, new statements included
         run: npm test
