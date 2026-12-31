@@ -34,6 +34,14 @@ const HANDLERS = [
   ["Given", /^the app gives no call result callback$/, (app) => { app.onCallResult = null; }],
   ["Given", /^debug lines are on$/, () => ExotelCRMWebSDK.setDebugLogging(true)],
 
+  ["Given", /^the app's device result callback fails$/, (app) => { app.onDeviceResult = fails; }],
+  ["Given", /^the app gives no device result callback$/, (app) => { app.onDeviceResult = undefined; }],
+  ["Given", /^a softphone that has not been started$/, async (app) => {
+    await app.start();
+    app.phone = new app.phone.constructor("token", {});
+  }],
+  ["Given", /^the browser refuses to switch devices$/, () => { page.refusesDevices = true; }],
+
   // The server
   ["Given", /^the server answers the (app|app settings|user mapping|call) request with status (\d+)$/, (app, request, status) => {
     const call = { app: "app", "app settings": "app_setting", "user mapping": "usermapping", call: "outbound_call" }[request];
@@ -68,6 +76,7 @@ const HANDLERS = [
   })],
   ["When", /^a customer calls the agent$/, (app) => app.receiveCall()],
   ["When", /^the app sends the key tones "(.+)"$/, (app, digits) => { app.phone.SendDTMF(digits); }],
+  ["When", /^the app switches the (microphone|speaker)$/, (app, device) => app.switchDevice(device)],
   ["When", /^a session event named "(.+)" arrives$/, (app, name) => { app.phone.SessionCallback(name); }],
 
   ["Then", /^the agent comes online$/, async (app) => assert.ok(await eventually(() => app.online))],
@@ -97,6 +106,11 @@ const HANDLERS = [
     assert.ok(await eventually(told), `got: ${app.registerStates}`);
   }],
   ["Then", /^the app is told "(.+)" once$/, (app, status) => assert.deepEqual(app.callResults, [status])],
+  ["Then", /^the app is told once that the switch (worked|failed)$/, async (app, result) => {
+    assert.ok(await eventually(() => app.deviceResults.length), "the app was not told");
+    await wait(1000); // long enough for a second, unwanted result
+    assert.deepEqual(app.deviceResults, [result]);
+  }],
   ["Then", /^the app is told about an "(.+)" call$/, async (app, event) => {
     assert.ok(await eventually(() => app.callEvents.includes(event)), `got: ${app.callEvents}`);
   }],

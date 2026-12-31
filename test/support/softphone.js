@@ -30,7 +30,12 @@ async function eventually(check) {
 }
 
 // ---- page ----
-const page = { errors: [], lines: [], storage: new Map() };
+const page = { errors: [], lines: [], storage: new Map(), refusesDevices: false };
+
+async function useDevice(result) {
+  if (page.refusesDevices) throw new Error("NotAllowedError");
+  return result;
+}
 
 // A browser reports an error thrown by a timer or listener and carries on.
 const reporting = (fn) => (...args) => {
@@ -49,6 +54,7 @@ for (const method of ["log", "info", "warn", "error", "debug", "trace"]) {
 const element = () => ({
   style: {}, setAttribute() {}, appendChild() {}, addEventListener() {},
   play: async () => {}, pause() {}, load() {},
+  sinkId: "", setSinkId: () => useDevice(),
 });
 const audioNode = () => ({
   connect: (next) => next, disconnect() {}, start() {}, stop() {}, gain: { value: 1 },
@@ -70,7 +76,10 @@ define("document", {
 });
 define("navigator", {
   userAgent: "node",
-  mediaDevices: { enumerateDevices: async () => [], addEventListener() {} },
+  mediaDevices: {
+    enumerateDevices: async () => [], addEventListener() {},
+    getUserMedia: () => useDevice({ getTracks: () => [] }),
+  },
 });
 define("Audio", function Audio() { return element(); });
 define("MediaStream", class {});
@@ -164,6 +173,9 @@ class Softphone {
     this.registerStates = [];
     this.callResults = [];
     this.callRequests = 0;
+    this.onDeviceResult = () => {};
+    this.deviceResults = [];
+    page.refusesDevices = false;
     page.errors.length = 0;
     page.lines.length = 0;
     page.storage.clear();
@@ -198,6 +210,15 @@ class Softphone {
       this.callEvents.push(event);
       this.onCall(event, details);
     }, ...this.callbacks);
+  }
+
+  switchDevice(device) {
+    const result = (name) => this.onDeviceResult && (() => {
+      this.deviceResults.push(name);
+      this.onDeviceResult();
+    });
+    const change = { microphone: "ChangeAudioInputDevice", speaker: "ChangeAudioOutputDevice" }[device];
+    this.phone[change]("headset", result("worked"), result("failed"));
   }
 
   get online() { return agents.get(this.user)?.online === true; }

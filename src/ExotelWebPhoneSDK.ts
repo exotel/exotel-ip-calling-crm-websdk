@@ -327,10 +327,15 @@ export default class ExotelWebPhoneSDK {
     if (!this.#exWebClient || typeof this.#exWebClient.changeAudioInputDevice !== "function") {
       const msg = "ChangeAudioInputDevice unavailable";
       logError(msg);
-      if (onError) onError(msg);
+      notifyApp(onError, msg);
       return;
     }
-    this.#exWebClient.changeAudioInputDevice(deviceId, onSuccess, onError, forceDeviceChange);
+    this.#exWebClient.changeAudioInputDevice(
+      deviceId,
+      (stream?: MediaStream) => notifyApp(onSuccess, stream),
+      (error: string) => notifyApp(onError, error),
+      forceDeviceChange
+    );
   };
 
   /**
@@ -345,9 +350,14 @@ export default class ExotelWebPhoneSDK {
     if (!this.#exWebClient || typeof this.#exWebClient.changeAudioOutputDevice !== "function") {
       const msg = "ChangeAudioOutputDevice unavailable";
       logError(msg);
-      if (onError) onError(msg);
+      notifyApp(onError, msg);
       return;
     }
-    this.#exWebClient.changeAudioOutputDevice(deviceId, onSuccess, onError, forceDeviceChange);
+    this.#exWebClient.changeAudioOutputDevice(
+      deviceId,
+      () => notifyApp(onSuccess),
+      (error: string) => notifyApp(onError, error),
+      forceDeviceChange
+    );
   };
 }
