@@ -52,6 +52,26 @@ type SoftPhoneSessionCallback = (
 ) => void;
 
 /**
+ * Every call into app code goes through here. SIP events arrive on the
+ * webrtc client's own stack, so a missing or throwing callback would abort
+ * the client midway, for example before it schedules its reconnect. App
+ * errors are rethrown on a timer so they still reach window.onerror.
+ */
+function notifyApp<Args extends unknown[]>(
+  callback: ((...args: Args) => void) | null | undefined,
+  ...args: Args
+): void {
+  if (!callback) return;
+  try {
+    callback(...args);
+  } catch (error) {
+    setTimeout(() => {
+      throw error;
+    }, 0);
+  }
+}
+
+/**
  * Instance returned by webrtc-client-sdk Call(). That file exports a
  * constructor function, which TypeScript will not use as a type.
  */
@@ -68,11 +88,11 @@ export default class ExotelWebPhoneSDK {
   #accessToken: string;
   #user: User;
 
-  _softPhoneRegisterEventCallBack: RegisterListenerCallback;
+  _softPhoneRegisterEventCallBack?: RegisterListenerCallback;
   _softPhoneCallListenerCallback: CallListenerCallback;
   #exWebClient: ExotelWebClient;
   #sipInfo: SIPAccountInfo;
-  _softPhoneSessionCallback: SoftPhoneSessionCallback;
+  _softPhoneSessionCallback?: SoftPhoneSessionCallback;
 
   #call: Call;
   // One chain so a delayed UNREGISTER cannot land after the next REGISTER.
@@ -203,11 +223,11 @@ export default class ExotelWebPhoneSDK {
     callObj.callFromNumber = this.#exWebClient.callFromNumber;
     const callDetails = callObj.callDetails();
     callDetails.callFromNumber = this.#exWebClient.callFromNumber;
-    this._softPhoneCallListenerCallback(eventType, callDetails);
+    notifyApp(this._softPhoneCallListenerCallback, eventType, callDetails);
   };
 
   RegisterEventCallBack = (state: string, sipInfo: SIPAccountInfo) => {
-    this._softPhoneRegisterEventCallBack(state);
+    notifyApp(this._softPhoneRegisterEventCallBack, state);
   };
 
   SessionCallback = (
@@ -217,9 +237,7 @@ export default class ExotelWebPhoneSDK {
     eventData?: any
   ) => {
     logDebug(`session event: ${state}`);
-    if (this._softPhoneSessionCallback) {
-      this._softPhoneSessionCallback(state, sipInfo, error, eventData);
-    }
+    notifyApp(this._softPhoneSessionCallback, state, sipInfo, error, eventData);
   };
 
   AcceptCall = () => {
@@ -262,16 +280,16 @@ export default class ExotelWebPhoneSDK {
       }
       const data = await response.json();
       logDebug("MakeCall: call placed");
-      callback("success", data);
+      notifyApp(callback, "success", data);
     } catch (error) {
       logError("MakeCall request failed");
-      callback("failed", error);
+      notifyApp(callback, "failed", error);
     }
   };
 
   ToggleHold = () => {
     this.#call?.HoldToggle();
-    this._softPhoneCallListenerCallback("holdtoggle", {
+    notifyApp(this._softPhoneCallListenerCallback, "holdtoggle", {
       ...this.#call?.callDetails(),
       callFromNumber: this.#exWebClient.callFromNumber,
     });
@@ -279,7 +297,7 @@ export default class ExotelWebPhoneSDK {
 
   ToggleMute = () => {
     this.#call.MuteToggle();
-    this._softPhoneCallListenerCallback("mutetoggle", {
+    notifyApp(this._softPhoneCallListenerCallback, "mutetoggle", {
       ...this.#call?.callDetails(),
       callFromNumber: this.#exWebClient.callFromNumber,
     });
@@ -309,10 +327,15 @@ export default class ExotelWebPhoneSDK {
     if (!this.#exWebClient || typeof this.#exWebClient.changeAudioInputDevice !== "function") {
       const msg = "ChangeAudioInputDevice unavailable";
       logError(msg);
-      if (onError) onError(msg);
+      notifyApp(onError, msg);
       return;
     }
-    this.#exWebClient.changeAudioInputDevice(deviceId, onSuccess, onError, forceDeviceChange);
+    this.#exWebClient.changeAudioInputDevice(
+      deviceId,
+      (stream?: MediaStream) => notifyApp(onSuccess, stream),
+      (error: string) => notifyApp(onError, error),
+      forceDeviceChange
+    );
   };
 
   /**
@@ -327,9 +350,14 @@ export default class ExotelWebPhoneSDK {
     if (!this.#exWebClient || typeof this.#exWebClient.changeAudioOutputDevice !== "function") {
       const msg = "ChangeAudioOutputDevice unavailable";
       logError(msg);
-      if (onError) onError(msg);
+      notifyApp(onError, msg);
       return;
     }
-    this.#exWebClient.changeAudioOutputDevice(deviceId, onSuccess, onError, forceDeviceChange);
+    this.#exWebClient.changeAudioOutputDevice(
+      deviceId,
+      () => notifyApp(onSuccess),
+      (error: string) => notifyApp(onError, error),
+      forceDeviceChange
+    );
   };
 }
